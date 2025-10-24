@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>SNIST Interactive University Map</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        #map {
+            height: 90vh;
+            width: 100%;
+        }
+
+        #searchBar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #003366; /* SNIST Blue */
+            color: white;
+            padding: 10px;
+            flex-wrap: wrap; 
+        }
+
+        #roomInput {
+            width: 250px;
+            padding: 8px;
+            border: none;
+            border-radius: 4px 0 0 4px;
+            outline: none;
+            flex-grow: 1; 
+        }
+        
+        /* New: Datalist Styling for Smart Suggestions */
+        #roomInput + datalist {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .search-button {
+            background-color: #ff6600; /* SNIST Orange */
+            color: white;
+            padding: 8px 14px;
+            border: none;
+            border-radius: 0 4px 4px 0;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .search-button:hover {
+            background-color: #e65c00;
+        }
+
+        #resetView {
+            background-color: #00A86B; /* Green for reset */
+            color: white;
+            padding: 8px 14px;
+            border: none;
+            border-radius: 4px; 
+            cursor: pointer;
+            margin-left: 10px;
+            white-space: nowrap;
+        }
+        #resetView:hover {
+            background-color: #008f5d;
+        }
+        
+        /* New: Current Location Button */
+        #locateUser {
+            background-color: #33A0FF; /* Bright Blue */
+            color: white;
+            padding: 8px 14px;
+            border: none;
+            border-radius: 4px; 
+            cursor: pointer;
+            margin-left: 10px;
+            white-space: nowrap;
+        }
+        #locateUser:hover {
+            background-color: #1e87e6;
+        }
+
+        /* New: Chatbot Container CSS */
+        #chatbot-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 1000;
+            cursor: pointer;
+        }
+        
+        #chatbot-button {
+            background-color: #8A2BE2; /* Purple for Chatbot */
+            color: white;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+        }
+        #chatbot-button:hover {
+            transform: scale(1.1);
+        }
+
+        #chatbot-window {
+            width: 300px;
+            height: 400px;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            position: absolute;
+            bottom: 60px;
+            right: 0;
+            overflow: hidden;
+        }
+        #chat-header {
+            background-color: #003366;
+            color: white;
+            padding: 10px;
+            text-align: center;
+            font-weight: bold;
+        }
+        #chat-messages {
+            flex-grow: 1;
+            padding: 10px;
+            overflow-y: auto;
+            background-color: #f9f9f9;
+        }
+        .chat-message {
+            margin-bottom: 8px;
+            padding: 8px;
+            border-radius: 5px;
+            font-size: 0.9em;
+            line-height: 1.3;
+            max-width: 80%;
+        }
+        .user-message {
+            margin-left: auto;
+            background-color: #ff6600; /* Orange */
+            color: white;
+        }
+        .bot-message {
+            margin-right: auto;
+            background-color: #e0e0e0;
+            color: #333;
+        }
+        #chat-input-container {
+            display: flex;
+            padding: 5px;
+            border-top: 1px solid #ccc;
+        }
+        #chat-input {
+            flex-grow: 1;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            outline: none;
+        }
+        #chat-send {
+            background-color: #003366;
+            color: white;
+            border: none;
+            padding: 8px 10px;
+            margin-left: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        /* Basic mobile adjustments */
+        @media (max-width: 600px) {
+            #searchBar {
+                flex-direction: column;
+            }
+            #roomInput, .search-button {
+                width: 100%;
+                margin-bottom: 5px;
+                border-radius: 4px;
+            }
+             #resetView, #locateUser {
+                width: 48%; /* Adjust for two buttons on one row */
+                margin-top: 5px;
+                margin-left: 0 !important;
+                /* float: left; */
+            }
+            #resetView {
+                margin-right: 4%; /* Space between buttons */
+            }
+             #locateUser {
+                /* float: right; */
+             }
+            #chatbot-window {
+                width: 90%;
+                height: 300px;
+                bottom: 80px;
+                right: 5%;
+            }
+        }
+    </style>
+</head>
+<body onload="getLocationAndInitMap()"> 
+
+    <div id="searchBar">
+        <input type="text" id="roomInput" list="locationSuggestions" placeholder="Enter room no. or office (e.g. 2103, ATM, Library)" />
+        <datalist id="locationSuggestions"></datalist>
+        <button class="search-button" onclick="findRoom()">Search & Get Directions</button>
+        <button id="locateUser" onclick="updateUserLocation()">
+            <i class="fas fa-crosshairs"></i> Location
+        </button>
+        <button id="resetView" onclick="resetMapView()">Campus View</button>
+    </div>
+
+    <div id="map"></div>
+
+    <div id="chatbot-container">
+        <div id="chatbot-window">
+            <div id="chat-header">SNIST Campus Assistant 🤖</div>
+            <div id="chat-messages">
+                <div class="chat-message bot-message">Hello! I can help you find rooms or answer campus queries. Try asking about the 'Library' or 'Canteen'.</div>
+            </div>
+            <div id="chat-input-container">
+                <input type="text" id="chat-input" placeholder="Type your query..." onkeypress="if(event.keyCode == 13) sendMessage()" />
+                <button id="chat-send" onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+        <button id="chatbot-button" onclick="toggleChatbot()">
+            <i class="fas fa-comment-dots"></i>
+        </button>
+    </div>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+        // --- GEOGRAPHIC DATA ---
+        const CAMPUS_CENTER_LAT = 17.446828;
+        const CAMPUS_CENTER_LON = 78.663189;
+        const INITIAL_ZOOM = 17;
+
+        // Define coordinates and data (from original code)
+        const locations = {
+            "Main Gate": [17.447814, 78.662560], "Admin Block": [17.447600, 78.662600], "Canteen": [17.447800, 78.662450], "CSE Block": [17.447500, 78.662680], "ECE Block": [17.447550, 78.662520], "First Year Block": [17.447354, 78.662810], "Biotech Block": [17.447200, 78.662850], "Labs": [17.447050, 78.662900], "Cafeteria": [17.447150, 78.662850], "Library": [17.447700, 78.663000], "Ground": [17.446800, 78.664000] 
+        };
+
+        const rooms = {
+            "Seminar Hall 1": {coords: [17.447620, 78.662620], info: "Admin Block - Ground Floor - Seminar Hall 1"}, "Seminar Hall 2": {coords: [17.447630, 78.662640], info: "Admin Block - Ground Floor - Seminar Hall 2"}, "Examination Center": {coords: [17.447660, 78.662600], info: "Admin Block - 1st Floor - Examination Center (Exam Branch)"}, "Office Room": {coords: [17.447660, 78.662580], info: "Admin Block - 1st Floor - Central Administration Office"}, "ATM": {coords: [17.447580, 78.662580], info: "Admin Block - Ground Floor - ATM Facility"}, "2103": {coords: [17.447510, 78.662690], info: "CSE Block - 1st Floor - Classroom 2103"}, "2101": {coords: [17.447490, 78.662670], info: "CSE Block - 1st Floor - Classroom 2101"}, "1101": {coords: [17.447540, 78.662530], info: "ECE Block - 1st Floor - Classroom 1101"}, "4102": {coords: [17.447374, 78.662820], info: "First Year Block - 1st Floor - Classroom 4102"}, "8105": {coords: [17.447220, 78.662930], info: "Biotech Block - 1st Floor - Classroom 8105"}, "10106": {coords: [17.447070, 78.662950], info: "Labs Complex - Ground Floor - Common Lab 10106"}, "Cafeteria Location": {coords: locations["Cafeteria"], info: "Campus Cafeteria - Snacks & Drinks"}, "Library Location": {coords: locations["Library"], info: "Central Library - Books & Resources"}, "Ground Location": {coords: locations["Ground"], info: "Sports Ground / Open Area"}, "Canteen Location": {coords: locations["Canteen"], info: "College Canteen (Near Main Gate)"}, "Main Gate Location": {coords: locations["Main Gate"], info: "Main Entrance of the Campus"}
+        };
+
+        // Global variables
+        const map = L.map('map');
+        let routingControl = null;
+        let userLocationMarker = null; // New global variable for user's location
+        const markers = {}; // Used for all searchable locations
+
+        // --- 1. USER LOCATION & INITIALIZATION ---
+        function onLocationFound(e) {
+            const latlng = e.latlng;
+            
+            if (userLocationMarker) {
+                map.removeLayer(userLocationMarker);
+            }
+
+            // Custom icon for user's location
+            userLocationMarker = L.marker(latlng, {
+                icon: L.divIcon({
+                    className: 'user-marker',
+                    html: '<i class="fa fa-walking" style="font-size:24px; color:#33A0FF;"></i>', 
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                })
+            }).bindPopup("<b>Your Current Location</b>").addTo(map);
+
+            // Center the map on the user's location only on initial discovery or explicit update
+            if (e.source !== 'update') {
+                 map.setView(latlng, 20); // Zoom in on location
+            }
+            speakMessage("Your current location has been found.");
+        }
+
+        function onLocationError(e) {
+            console.error(e.message);
+            // Fallback to center view if location fails
+            map.setView([CAMPUS_CENTER_LAT, CAMPUS_CENTER_LON], INITIAL_ZOOM);
+            alert("Could not find your location. Defaulting route start to Main Gate. Error: " + e.message);
+            speakMessage("Could not find your location. Defaulting to main gate.");
+        }
+
+        function getLocationAndInitMap() {
+            // Add base layer
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 22,
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Set a fallback initial view
+            map.setView([CAMPUS_CENTER_LAT, CAMPUS_CENTER_LON], INITIAL_ZOOM);
+
+            // Request high-accuracy location tracking
+            map.on('locationfound', onLocationFound);
+            map.on('locationerror', onLocationError);
+            map.locate({setView: false, maxZoom: INITIAL_ZOOM, watch: false, enableHighAccuracy: true});
+            
+            // Initialize all markers and search suggestions
+            initializeMarkers();
+            populateSearchSuggestions();
+        }
+        
+        // Function to manually re-trigger location update
+        function updateUserLocation() {
+            map.locate({setView: true, maxZoom: 20, watch: false, enableHighAccuracy: true, source: 'update'});
+        }
+        
+        // Original reset view (updated to remove user marker/routing)
+        function resetMapView() {
+            map.setView([CAMPUS_CENTER_LAT, CAMPUS_CENTER_LON], INITIAL_ZOOM);
+            if (routingControl) {
+                map.removeControl(routingControl);
+                routingControl = null;
+            }
+            // Reset marker colors
+            map.eachLayer(function (layer) {
+                if (layer instanceof L.CircleMarker && layer.options.fillColor === "#0000FF") {
+                    layer.setStyle({color: "#ff6600", fillColor: "#ff6600"});
+                }
+            });
+            speakMessage("Map view reset to campus center.");
+        }
+
+        // --- Marker Initialization (from original code) ---
+        function initializeMarkers() {
+            // Add block markers (Label Markers)
+            for (let name in locations) {
+                let color = '#003366'; // Blue
+                if (name === "Canteen" || name === "Cafeteria") { color = '#00A86B'; }
+                else if (name === "Main Gate" || name === "Ground") { color = '#7A7A7A'; }
+                else if (name === "Library") { color = '#8A2BE2'; }
+                
+                L.marker(locations[name], {
+                    icon: L.divIcon({
+                        className: 'block-label',
+                        html: `<div style="background-color:${color}; color:white; padding: 4px 8px; border-radius: 5px; font-weight: bold; white-space: nowrap;">${name}</div>`,
+                        iconSize: [100, 20] 
+                    })
+                }).bindPopup(`<b>${name}</b> Block Location`).addTo(map);
+            }
+
+            // Add room markers (Circle Markers)
+            for (let room in rooms) {
+                const marker = L.circleMarker(rooms[room].coords, {
+                    radius: 6,
+                    color: "#ff6600", 
+                    fillColor: "#ff6600",
+                    fillOpacity: 0.8
+                }).bindPopup(`<b>${room}</b><br>${rooms[room].info}`).addTo(map);
+                
+                markers[room.toLowerCase()] = marker;
+                const info_key = rooms[room].info.split(' - ').pop().replace(/[()]/g, '').trim().toLowerCase();
+                markers[info_key] = marker; 
+            }
+
+            // Ensure key locations are searchable by their simple name
+            markers['canteen'] = markers['canteen location'];
+            markers['main gate'] = markers['main gate location'];
+            markers['examination branch'] = markers['examination center'];
+            markers['cafeteria'] = markers['cafeteria location'];
+            markers['library'] = markers['library location'];
+            markers['ground'] = markers['ground location'];
+            markers['office'] = markers['office room'];
+        }
+        
+        // --- 4. SMART AI BASED SEARCH SUGGESTIONS (Client-side Datalist) ---
+        function populateSearchSuggestions() {
+            const datalist = document.getElementById('locationSuggestions');
+            const uniqueSuggestions = new Set();
+            
+            // Add all room names and key location names
+            for (let room in rooms) {
+                uniqueSuggestions.add(room);
+                // Add the simple names (e.g., 'ATM', 'Library')
+                const simpleName = rooms[room].info.split(' - ').pop().replace(/[()]/g, '').trim();
+                uniqueSuggestions.add(simpleName);
+            }
+            // Add common alternate keywords manually
+            uniqueSuggestions.add("Main Gate");
+            uniqueSuggestions.add("Examination Branch");
+            uniqueSuggestions.add("Office");
+            
+            // Populate the datalist
+            datalist.innerHTML = '';
+            uniqueSuggestions.forEach(suggestion => {
+                if (suggestion && suggestion !== 'Location') { // Exclude 'Location' part of key location names
+                    const option = document.createElement('option');
+                    option.value = suggestion;
+                    datalist.appendChild(option);
+                }
+            });
+            // This acts as a client-side prediction/suggestion feature.
+        }
+
+        // --- Voice Navigation ---
+        function speakMessage(text) {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 1.2; 
+                speechSynthesis.speak(utterance);
+            } else {
+                console.log("Web Speech API not supported.");
+            }
+        }
+
+        // --- Search and Directions Function (MODIFIED for Current Location) ---
+        function findRoom() {
+            const input = document.getElementById("roomInput").value.trim().toLowerCase();
+            
+            let startCoords;
+            let startPointName;
+
+            // **MODIFIED: Check for user location, fallback to Main Gate**
+            if (userLocationMarker) {
+                const latlng = userLocationMarker.getLatLng();
+                startCoords = [latlng.lat, latlng.lng];
+                startPointName = "Your Current Location";
+            } else {
+                startCoords = locations["Main Gate"];
+                startPointName = "Main Gate (User Location Not Found)";
+            }
+
+            // Remove existing routing line
+            if (routingControl) {
+                map.removeControl(routingControl);
+                routingControl = null;
+            }
+
+            // Reset marker colors
+            map.eachLayer(function (layer) {
+                if (layer instanceof L.CircleMarker && layer.options.fillColor === "#0000FF") {
+                    layer.setStyle({color: "#ff6600", fillColor: "#ff6600"});
+                }
+            });
+
+            if (markers[input]) {
+                const marker = markers[input];
+                const destinationCoords = marker.getLatLng();
+                const destinationName = marker.getPopup().getContent().split('<br>')[0].replace('<b>','').replace('</b>','');
+                
+                // Highlight the destination marker
+                marker.setStyle({color: "#0000FF", fillColor: "#0000FF"}); // Blue highlight
+                marker.openPopup();
+
+                // Pan to the location and zoom in
+                map.setView(destinationCoords, 20); 
+
+                // --- Directions (Leaflet Routing Machine) ---
+                routingControl = L.Routing.control({
+                    waypoints: [
+                        L.latLng(startCoords[0], startCoords[1]), // Start: Current Location/Main Gate
+                        destinationCoords // End: Searched Location
+                    ],
+                    routeWhileDragging: false,
+                    show: true, 
+                    lineOptions: {
+                        styles: [{color: '#ff6600', weight: 6}] // SNIST Orange path
+                    },
+                    router: L.Routing.osrmv1({
+                        serviceUrl: 'https://router.project-osrm.org/route/v1' 
+                    }),
+                    language: 'en' 
+                }).addTo(map);
+
+                // --- 3. AI Route Optimization (Conceptual Note) ---
+                // The current OSRM routing provides the shortest/fastest path based on OpenStreetMap data. 
+                // For 'AI Route Optimization' (e.g., considering crowd levels, accessibility, or real-time events), 
+                // a custom server that integrates this non-geographic data would be needed. This client-side 
+                // map uses standard fast routing.
+                
+                speakMessage(`Navigating from ${startPointName} to ${destinationName}. Please check the map for directions.`);
+
+            } else {
+                alert("Location not found! Try a valid room number (e.g., 2103, 4101) or office/facility name (e.g., ATM, Canteen, Library, Ground).");
+                speakMessage("Location not found! Please enter a valid room or facility name.");
+            }
+        }
+        
+        // --- 2. CHATBOT SIMULATION FUNCTIONS ---
+        const chatWindow = document.getElementById('chatbot-window');
+
+        function toggleChatbot() {
+            chatWindow.style.display = chatWindow.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        function sendMessage() {
+            const inputElement = document.getElementById('chat-input');
+            const message = inputElement.value.trim();
+
+            if (message === "") return;
+
+            appendMessage(message, 'user');
+            inputElement.value = '';
+
+            getBotResponse(message);
+        }
+
+        function appendMessage(text, sender) {
+            const messagesContainer = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `chat-message ${sender}-message`;
+            messageDiv.textContent = text;
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        function getBotResponse(query) {
+            const lowerQuery = query.toLowerCase();
+            let response = "I'm a simulated campus assistant. For a true AI experience, I would need to connect to a powerful model like Google's Gemini to answer complex, non-map related questions!";
+
+            // Simple Keyword Responses
+            if (lowerQuery.includes('library')) {
+                response = "The **Central Library** is located near the Administrative Block. You can search for 'Library' on the map to get directions.";
+            } else if (lowerQuery.includes('atm')) {
+                response = "The **ATM** is situated on the Ground Floor of the **Admin Block**.";
+            } else if (lowerQuery.includes('cse block')) {
+                response = "The **CSE Block** is located to the back-right of the Admin Block, near the ECE Block.";
+            } else if (lowerQuery.includes('timings') || lowerQuery.includes('open')) {
+                response = "I don't have the real-time timings, but classes generally run from 9:00 AM to 4:00 PM.";
+            } else if (lowerQuery.includes('route optimization') || lowerQuery.includes('ai')) {
+                response = "My route uses the shortest distance via OSRM. AI Route Optimization would require integrating real-time data like crowded paths or accessibility, which is an advanced feature not currently active.";
+            } else if (lowerQuery.includes('thank')) {
+                response = "You're most welcome! Happy to assist you.";
+            }
+
+            setTimeout(() => { // Simulate API delay
+                appendMessage(response, 'bot');
+            }, 500);
+        }
+        
+    </script>
+</body>
+</html>
